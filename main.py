@@ -13,7 +13,7 @@ qualities = []
 maxLabelLenght = 30
 
 def download(link):
-    update_progress_label("Downloading started")
+    update_progress_label("\nStarting download..")
     try:
         block_UI(resetQualities=False)
         loadBtn.config(state="disabled", cursor="no")
@@ -30,9 +30,9 @@ def download(link):
         with yt_dlp.YoutubeDL(settings) as ydl:
             ydl.download([link])
 
-        update_progress_label("Download successful!")
+        update_progress_label("\nDownload successful!")
     except Exception as e:
-        update_progress_label("Downloading failed!")
+        update_progress_label("\nDownloading failed!")
         messagebox.showerror("Download failed", f"An error happened while downloading the video.\n{e}")
     finally:
         unblock_UI()
@@ -40,7 +40,6 @@ def download(link):
         update_progress(0)
 
 def load(link):
-    update_progress_label("Loading video")
     if not link:
         messagebox.showerror("No link", "Enter a youtube link to load!")
         return
@@ -48,7 +47,9 @@ def load(link):
         if not messagebox.askyesno("Maybe invalid link", "The link you pasted may be invalid. If you are sure that it's valid, press 'yes' to continue. Otherwise click 'no'."):
             return
 
+    update_progress_label("\nLoading video")
     try:
+        loadBtn.config(state="disabled", cursor="no")   
         with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
             info = ydl.extract_info(link, download=False)
             title, author, lenght = info["title"] or "unknown", info["uploader"] or "unknown", info["duration"] or "unknown"
@@ -57,28 +58,38 @@ def load(link):
             for fmt in info["formats"]:
                 size = fmt.get("filesize_approx") or fmt.get("filesize")
                 if size is not None:
-                    size = f"{size / 1024 / 1024:.1f} MB"
+                    size = format_bytes(size)
                 else:
                     size = "unknown size"
 
                 txt = f"{fmt.get("format")} | {fmt.get("ext")} | {size}"
                 qualities.insert(0, txt)
 
-        update_progress_label("Load successful!")
+        update_progress_label("\nLoad successful!")
         unblock_UI()
     except Exception as e:
-        update_progress_label("Load failed!")
+        update_progress_label("\nLoad failed!")
         messagebox.showerror("Load failed", f"An error happened while loading the video.\n{e}")
+    finally:
+        loadBtn.config(state="active", cursor="hand2")
 
 def progress_hook(d):
     if d['status'] == 'downloading':
-        percent = d.get('downloaded_bytes', 0) / d.get('total_bytes', d.get('total_bytes_estimate', 1)) * 100
+        percent = round(d.get('downloaded_bytes', 0) / d.get('total_bytes', d.get('total_bytes_estimate', 1)) * 100)
+        downloaded, total, eta = format_bytes(d.get("downloaded_bytes", "N/A")), format_bytes(d.get("total_bytes") or d.get('total_bytes_estimate', 'N/A')), format_eta(d.get('eta', "N/A"))
 
-        root.after(0, lambda p=percent: update_progress(p))
+        root.after(0, lambda p=percent, i=[downloaded, total, eta]: update_progress(p, i))
 
-def update_progress(percent):
+def update_progress(percent, info=None):
     progress['value'] = percent
-    update_progress_label(f"Downloading video ({percent}%)") if percent > 0 else None
+    update_progress_label(f"Downloading video ({percent}%)\n{info[0]}/{info[1]} | ETA: {info[2]}") if percent > 0 else None
+
+def format_eta(eta):
+    try:
+        int(eta)
+        return f"{floor(eta/60)} minutes" if eta >= 60 else f"{eta}s"
+    except:
+        return eta
 
 def format_duration(time):
     try:
@@ -87,6 +98,9 @@ def format_duration(time):
         return f"{minutes}:{seconds}"
     except:
         return time
+
+def format_bytes(b):
+    return f"{b / 1024 / 1024:.0f} MB" #je vtipné že v realitě je to MiB a ne MB :D
 
 def update_info(title, author, duration):
     global infoBoard
@@ -163,12 +177,12 @@ qualitySelection = ttk.Combobox(root, width=48, values=qualities)
 qualitySelection.place(x=225, y=120)
 
 progressLabel = ttk.Label(root, text="", font=("Arial", 10))
-progressLabel.place(x=225, y=190)
+progressLabel.place(x=225, y=170)
 progress = ttk.Progressbar(root, length=310, maximum=100, mode="determinate")
 progress.place(x=225, y=210)
 
 update_info("--", "--", "--")
-update_progress_label("None")
+update_progress_label("\nNone")
 block_UI()
 
 root.mainloop()
