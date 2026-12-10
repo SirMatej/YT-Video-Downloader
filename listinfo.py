@@ -2,7 +2,7 @@ import yt_dlp
 
 link = "https://youtu.be/F9B9GB_ZP14"
 
-with yt_dlp.YoutubeDL({"quiet": True, 'cookiesfrombrowser' : True}) as ydl:
+with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
     info = ydl.extract_info(link, download=False)
     print(info)
 

@@ -25,7 +25,7 @@ def download(link):
         selectedQuality = qualitySelection.get()
         selectedQuality = selectedQuality.split(" - ")
         print("ID:", selectedQuality[0])
-        settings.update({'format': selectedQuality[0]})
+        settings.update({'format': f"{selectedQuality[0]}+bestaudio/best"})
         
         with yt_dlp.YoutubeDL(settings) as ydl:
             ydl.download([link])
@@ -62,7 +62,7 @@ def load(link):
                 else:
                     size = "unknown size"
 
-                txt = f"{fmt.get("format")} | {fmt.get("ext")} | {size}"
+                txt = f"{fmt.get("format")} | {size}"
                 qualities.insert(0, txt)
 
         update_progress_label("\nLoad successful!")
@@ -87,7 +87,7 @@ def update_progress(percent, info=None):
 def format_eta(eta):
     try:
         int(eta)
-        return f"{floor(eta/60)} minutes" if eta >= 60 else f"{eta}s"
+        return f"{floor(eta/60)} minutes" if eta >= 60 else f"{floor(eta)}s"
     except:
         return eta
 
@@ -144,7 +144,8 @@ settings = {
     'progress_hooks': [progress_hook],
     'format': None,
     'write_thumbnail': True,
-    'outtmpl': None,}
+    'outtmpl': None,
+    "merge_output_format": "mp4",}
 
 link_label = ttk.Label(root, text="Enter the link of\nthe video you want to download")
 link_label.place(x=15, y=10)
