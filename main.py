@@ -1,3 +1,5 @@
+DEBUG_LINKS = {"vid": "https://youtu.be/pXSVNgRAodU?si=KKFK_pPgTcofn6hY",
+               "playlist": "https://youtube.com/playlist?list=PLBRObSmbZluRbg6t8dOrwjpddpOxxrMyG&si=jQYH-1zFSR0qvnMo"}
 import os
 import yt_dlp
 import tkinter as tk
@@ -43,33 +45,45 @@ def load(link):
     if not link:
         messagebox.showerror("No link", "Enter a youtube link to load!")
         return
-    elif "youtu.be" not in link:
+    elif "youtu.be" not in link and "youtube" not in link:
         if not messagebox.askyesno("Maybe invalid link", "The link you pasted may be invalid. If you are sure that it's valid, press 'yes' to continue. Otherwise click 'no'."):
             return
 
     update_progress_label("\nLoading video")
     try:
         loadBtn.config(state="disabled", cursor="no")   
-        with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
+        with yt_dlp.YoutubeDL({"quiet": True, 'extract_flat': True}) as ydl:
             info = ydl.extract_info(link, download=False)
-            title, author, lenght = info["title"] or "unknown", info["uploader"] or "unknown", info["duration"] or "unknown"
-            update_info(title, author, lenght)
 
-            for fmt in info["formats"]:
-                size = fmt.get("filesize_approx") or fmt.get("filesize")
-                if size is not None:
-                    size = format_bytes(size)
-                else:
-                    size = "unknown size"
+            isPlaylist = 'entries' in info
+            if isPlaylist:
+                totalDur = 0
+                for video in info['entries']:
+                    title, lenght = video['title'] or "unknown", video['duration'] or 'unknown'
+                    totalDur += lenght
+                    playlistEntries.insert('', 'end', values=(format_duration(lenght), title))
 
-                txt = f"{fmt.get("format")} | {size}"
-                qualities.insert(0, txt)
+                update_info(info['title'], info['uploader'], totalDur)
+            else:
+                title, author, lenght = info["title"] or "unknown", info["uploader"] or "unknown", info["duration"] or "unknown"
+                update_info(title, author, lenght)
+
+                for fmt in info["formats"]:
+                    size = fmt.get("filesize_approx") or fmt.get("filesize")
+                    if size is not None:
+                        size = format_bytes(size)
+                    else:
+                        size = "unknown size"
+
+                    txt = f"{fmt.get("format")} | {size}"
+                    qualities.insert(0, txt)
 
         update_progress_label("\nLoad successful!")
         unblock_UI()
     except Exception as e:
-        update_progress_label("\nLoad failed!")
-        messagebox.showerror("Load failed", f"An error happened while loading the video.\n{e}")
+        if not isPlaylist:
+            update_progress_label("\nLoad failed!")
+            messagebox.showerror("Load failed", f"An error happened while loading the video.\n{e}")
     finally:
         loadBtn.config(state="active", cursor="hand2")
 
@@ -94,8 +108,8 @@ def format_eta(eta):
 def format_duration(time):
     try:
         time = int(time)
-        minutes, seconds = floor(time / 60), time - floor(time/60) * 60
-        return f"{minutes}:{seconds}"
+        hours, minutes, seconds = f"{(time // 3600):02}:" if time >= 3600 else "", (time % 3600) // 60, time % 60
+        return f"{hours}{minutes:02}:{seconds:02}"
     except:
         return time
 
@@ -139,7 +153,8 @@ def block_UI(*args, resetQualities = True):
     downloadBtn.update()
 
 root.title("Youtube Download")
-root.geometry("550x250")
+root.geometry("550x475")
+root.resizable(False, False)
 settings = {
     'progress_hooks': [progress_hook],
     'format': None,
@@ -181,6 +196,17 @@ progressLabel = ttk.Label(root, text="", font=("Arial", 10))
 progressLabel.place(x=225, y=170)
 progress = ttk.Progressbar(root, length=310, maximum=100, mode="determinate")
 progress.place(x=225, y=210)
+
+playlistLabel = ttk.Label(root, text="Videos in playlist:")
+playlistLabel.place(x=15, y=245)
+playlistEntries = ttk.Treeview(root, columns=("lenght", "title"), show="headings")
+playlistEntries.column("#0")
+playlistEntries.column("lenght", width=60, anchor="center")
+playlistEntries.column("title", width=458, anchor="w")
+playlistEntries.heading("lenght", text="Lenght")
+playlistEntries.heading("title", text="Title")
+#playlistEntries.insert("", "end", iid="https thing", text="text", values=("12:34", "This is a name of the video"))
+playlistEntries.place(x=15, y=265)
 
 update_info("--", "--", "--")
 update_progress_label("\nNone")
