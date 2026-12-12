@@ -8,6 +8,7 @@ from tkinter import messagebox
 from tkinter import filedialog
 from math import floor
 import threading
+import re
 
 root = tk.Tk()
 
@@ -15,8 +16,9 @@ qualities = []
 maxLabelLenght = 30
 
 def download(link):
-    update_progress_label("\nStarting download..")
     try:
+        update_progress_label("\nStarting download..")
+        qualityTranslation = {"Best quality avaibale": "bestvideo", "Up to 4K": "bestvideo[height<=2160]", "Up to 1440p": "bestvideo[height<=1440]", "Up to 1080p": "bestvideo[height<=1080]", "Up to 720p": "bestvideo[height<=720]", "Up to 480p": "bestvideo[height<=480]", "Up to 360p": "bestvideo[height<=360]", "Up to 240p": "bestvideo[height<=240]", "Up to 144p": "bestvideo[height<=144]"}
         block_UI(resetQualities=False)
         loadBtn.config(state="disabled", cursor="no")
 
@@ -24,13 +26,23 @@ def download(link):
             messagebox.showerror("No directory", "Choose a directory (folder) to download the video!")
             return
 
-        selectedQuality = qualitySelection.get()
-        selectedQuality = selectedQuality.split(" - ")
-        print("ID:", selectedQuality[0])
-        settings.update({'format': f"{selectedQuality[0]}+bestaudio/best"})
-        
-        with yt_dlp.YoutubeDL(settings) as ydl:
-            ydl.download([link])
+        if isPlaylist:
+            selectedQuality = qualitySelection.get()
+            pattern = re.compile("|".join(map(re.escape, sorted(qualityTranslation.keys(), key=len, reverse=True))))
+            selectedQuality = pattern.sub(lambda m: qualityTranslation[m.group(0)], selectedQuality)
+            print("ID:", selectedQuality)
+            settings.update({'format': f"{selectedQuality}+bestaudio/best"})
+
+            with yt_dlp.YoutubeDL(settings) as ydl:
+                ydl.download([link])
+        else:
+            selectedQuality = qualitySelection.get()
+            selectedQuality = selectedQuality.split(" - ")
+            print("ID:", selectedQuality[0])
+            settings.update({'format': f"{selectedQuality[0]}+bestaudio/best"})
+            
+            with yt_dlp.YoutubeDL(settings) as ydl:
+                ydl.download([link])
 
         update_progress_label("\nDownload successful!")
     except Exception as e:
@@ -42,6 +54,7 @@ def download(link):
         update_progress(0)
 
 def load(link):
+    global qualities, isPlaylist
     if not link:
         messagebox.showerror("No link", "Enter a youtube link to load!")
         return
@@ -49,10 +62,10 @@ def load(link):
         if not messagebox.askyesno("Maybe invalid link", "The link you pasted may be invalid. If you are sure that it's valid, press 'yes' to continue. Otherwise click 'no'."):
             return
 
-    update_progress_label("\nLoading video")
     try:
+        update_progress_label("\nLoading..")
         loadBtn.config(state="disabled", cursor="no")   
-        with yt_dlp.YoutubeDL({"quiet": True, 'extract_flat': True}) as ydl:
+        with yt_dlp.YoutubeDL({"quiet": True, 'extract_flat': False}) as ydl:
             info = ydl.extract_info(link, download=False)
 
             isPlaylist = 'entries' in info
@@ -60,9 +73,11 @@ def load(link):
                 totalDur = 0
                 for video in info['entries']:
                     title, lenght = video['title'] or "unknown", video['duration'] or 'unknown'
+                    bestQuality = video['formats'][-1]['format'].split(" - ")[1] or "unknown"
                     totalDur += lenght
-                    playlistEntries.insert('', 'end', values=(format_duration(lenght), title))
+                    playlistEntries.insert('', 'end', values=(format_duration(lenght), title, bestQuality))
 
+                qualities = ["Best quality avaibale", "Up to 4K", "Up to 1440p", "Up to 1080p", "Up to 720p", "Up to 480p", "Up to 360p", "Up to 240p", "Up to 144p"]
                 update_info(info['title'], info['uploader'], totalDur)
             else:
                 title, author, lenght = info["title"] or "unknown", info["uploader"] or "unknown", info["duration"] or "unknown"
@@ -81,9 +96,8 @@ def load(link):
         update_progress_label("\nLoad successful!")
         unblock_UI()
     except Exception as e:
-        if not isPlaylist:
-            update_progress_label("\nLoad failed!")
-            messagebox.showerror("Load failed", f"An error happened while loading the video.\n{e}")
+        update_progress_label("\nLoad failed!")
+        messagebox.showerror("Load failed", f"An error happened while loading the video.\n{e}")
     finally:
         loadBtn.config(state="active", cursor="hand2")
 
@@ -199,13 +213,14 @@ progress.place(x=225, y=210)
 
 playlistLabel = ttk.Label(root, text="Videos in playlist:")
 playlistLabel.place(x=15, y=245)
-playlistEntries = ttk.Treeview(root, columns=("lenght", "title"), show="headings")
+playlistEntries = ttk.Treeview(root, columns=("lenght", "title", "bestQuality"), show="headings")
 playlistEntries.column("#0")
-playlistEntries.column("lenght", width=60, anchor="center")
-playlistEntries.column("title", width=458, anchor="w")
+playlistEntries.column("lenght", width=60, minwidth=30, anchor="center")
+playlistEntries.column("title", width=308, minwidth=154, anchor="w")
+playlistEntries.column("bestQuality", width=150, minwidth=75, anchor="center")
 playlistEntries.heading("lenght", text="Lenght")
 playlistEntries.heading("title", text="Title")
-#playlistEntries.insert("", "end", iid="https thing", text="text", values=("12:34", "This is a name of the video"))
+playlistEntries.heading("bestQuality", text="Best Quality")
 playlistEntries.place(x=15, y=265)
 
 update_info("--", "--", "--")
