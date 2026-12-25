@@ -2,6 +2,7 @@ DEBUG_LINKS = {"vid": "https://youtu.be/pXSVNgRAodU?si=KKFK_pPgTcofn6hY",
                "playlist": "https://youtube.com/playlist?list=PLBRObSmbZluRbg6t8dOrwjpddpOxxrMyG&si=jQYH-1zFSR0qvnMo"}
 import os
 import yt_dlp
+from yt_dlp.utils import DownloadError
 import tkinter as tk
 from tkinter import ttk
 from tkinter import messagebox
@@ -135,6 +136,8 @@ def load(link):
                     qualities.insert(0, txt)
 
         result_queue.put(("exit", 0))
+    except DownloadError as e:
+        result_queue.put(("load_err", e))
     except Exception as e:
         result_queue.put(("err", e))
         print(e)
@@ -153,7 +156,19 @@ def check_result_queue():
         return
     elif status == "err":
         update_progress_label("\nLoad failed!")
-        messagebox.showerror("Load failed", f"An error happened while loading the video.\n{data}")
+        messagebox.showerror("Load failed", f"An error happened while loading the video.\n\n{data}")
+        loadBtn.config(state="active", cursor="hand2")
+        return
+    elif status == "load_err":
+        if "Private video" in str(data):
+            update_progress_label("\nLoad failed!")
+            messagebox.showerror("Load failed", "The video is private and cannot be downloaded.")
+        elif "Video unavailable" in str(data):
+            update_progress_label("\nLoad failed!")
+            messagebox.showerror("Load failed", "The video is unavailable and cannot be downloaded.")
+        else:
+            update_progress_label("\nLoad failed!")
+            messagebox.showerror("Load failed", f"The video cannot be downloaded.\n\n{data}")
         loadBtn.config(state="active", cursor="hand2")
         return
 
