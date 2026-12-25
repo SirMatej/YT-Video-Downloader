@@ -19,6 +19,15 @@ maxLabelLenght = 30
 downloading = False
 
 def download(link):
+    def retry_download(link):
+        try:
+            with yt_dlp.YoutubeDL(settings) as ydl:
+                ydl.download([link])
+        except Exception as e:
+            if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it."):
+                retry_download(link)
+            else:
+                return
     try:
         global downloading
         downloading = True
@@ -31,7 +40,7 @@ def download(link):
             messagebox.showerror("No directory", "Choose a directory (folder) to download the video!")
             return
 
-        if isPlaylist: #TODO: udělat aby to pokračovalo stahovat po erroru
+        if isPlaylist:
             selectedQuality = qualitySelection.get()
             pattern = re.compile("|".join(map(re.escape, sorted(qualityTranslation.keys(), key=len, reverse=True))))
             selectedQuality = pattern.sub(lambda m: qualityTranslation[m.group(0)], selectedQuality)
@@ -45,7 +54,13 @@ def download(link):
                     link = f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"
 
                     with yt_dlp.YoutubeDL(settings) as ydl:
-                        ydl.download([link])
+                        try:
+                            ydl.download([link])
+                        except Exception as e:
+                            if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it."):
+                                retry_download(link)
+                            else:
+                                continue
         else:
             selectedQuality = qualitySelection.get()
             selectedQuality = selectedQuality.split(" - ")
@@ -101,7 +116,6 @@ def load(link):
                     totalDur += lenght
 
                     result_queue.put(("insert_playlist_vid", ("✓", format_duration(lenght), title, bestQuality, " ⋮ ", True, videoId)))
-                    
 
                 qualities = ["Best quality avaiable", "Up to 4K", "Up to 1440p", "Up to 1080p", "Up to 720p", "Up to 480p", "Up to 360p", "Up to 240p", "Up to 144p"]
                 update_info(info['title'], info['uploader'], totalDur)
