@@ -1,20 +1,39 @@
+DEBUG_LINKS = {"vid": "https://youtu.be/pXSVNgRAodU?si=KKFK_pPgTcofn6hY",
+               "playlist": "https://youtube.com/playlist?list=PLBRObSmbZluRbg6t8dOrwjpddpOxxrMyG&si=jQYH-1zFSR0qvnMo"}
 import os
 import yt_dlp
+from yt_dlp.utils import DownloadError
 import tkinter as tk
 from tkinter import ttk
 from tkinter import messagebox
 from tkinter import filedialog
 from math import floor
 import threading
+import re
+import queue
 
 root = tk.Tk()
 
+result_queue = queue.Queue()
 qualities = []
 maxLabelLenght = 30
+downloading = False
 
 def download(link):
-    update_progress_label("Downloading started")
+    def retry_download(link):
+        try:
+            with yt_dlp.YoutubeDL(settings) as ydl:
+                ydl.download([link])
+        except Exception as e:
+            if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it."):
+                retry_download(link)
+            else:
+                return
     try:
+        global downloading
+        downloading = True
+        update_progress_label("\nStarting download..")
+        qualityTranslation = {"Best quality avaiable": "bestvideo", "Up to 4K": "bestvideo[height<=2160]", "Up to 1440p": "bestvideo[height<=1440]", "Up to 1080p": "bestvideo[height<=1080]", "Up to 720p": "bestvideo[height<=720]", "Up to 480p": "bestvideo[height<=480]", "Up to 360p": "bestvideo[height<=360]", "Up to 240p": "bestvideo[height<=240]", "Up to 144p": "bestvideo[height<=144]"}
         block_UI(resetQualities=False)
         loadBtn.config(state="disabled", cursor="no")
 
@@ -22,71 +41,177 @@ def download(link):
             messagebox.showerror("No directory", "Choose a directory (folder) to download the video!")
             return
 
-        selectedQuality = qualitySelection.get()
-        selectedQuality = selectedQuality.split(" - ")
-        print("ID:", selectedQuality[0])
-        settings.update({'format': selectedQuality[0]})
-        
-        with yt_dlp.YoutubeDL(settings) as ydl:
-            ydl.download([link])
+        if isPlaylist:
+            selectedQuality = qualitySelection.get()
+            pattern = re.compile("|".join(map(re.escape, sorted(qualityTranslation.keys(), key=len, reverse=True))))
+            selectedQuality = pattern.sub(lambda m: qualityTranslation[m.group(0)], selectedQuality)
+            print("ID:", selectedQuality)
+            settings.update({'format': f"{selectedQuality}+bestaudio/best"})
 
-        update_progress_label("Download successful!")
+            for item in playlistEntries.get_children():
+                if playlistEntries.item(item, "values")[5] == "True":
+                    num = playlistEntries.index(item)+1
+                    update_progress_label(f"\nDownloading video {num}/{len(playlistEntries.get_children())}..") #NOTE: pak změním místo
+                    link = f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"
+
+                    with yt_dlp.YoutubeDL(settings) as ydl:
+                        try:
+                            ydl.download([link])
+                        except Exception as e:
+                            if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it."):
+                                retry_download(link)
+                            else:
+                                continue
+        else:
+            selectedQuality = qualitySelection.get()
+            selectedQuality = selectedQuality.split(" - ")
+            print("ID:", selectedQuality[0])
+            settings.update({'format': f"{selectedQuality[0]}+bestaudio/best"})
+            
+            with yt_dlp.YoutubeDL(settings) as ydl:
+                ydl.download([link])
+
+        update_progress_label("\nDownload successful!")
     except Exception as e:
-        update_progress_label("Downloading failed!")
+        update_progress_label("\nDownloading failed!")
         messagebox.showerror("Download failed", f"An error happened while downloading the video.\n{e}")
     finally:
-        unblock_UI()
+        downloading = False
+        unblock_UI(False)
         loadBtn.config(state="active", cursor="hand2")
         update_progress(0)
 
-def load(link):
-    update_progress_label("Loading video")
+def start_load_thread(link):
+    global qualities
     if not link:
         messagebox.showerror("No link", "Enter a youtube link to load!")
         return
-    elif "youtu.be" not in link:
+    elif "youtu.be" not in link and "youtube" not in link:
         if not messagebox.askyesno("Maybe invalid link", "The link you pasted may be invalid. If you are sure that it's valid, press 'yes' to continue. Otherwise click 'no'."):
             return
+        
+    update_progress_label("\nLoading..")
+    loadBtn.config(state="disabled", cursor="no")
+    playlistEntries.delete(*playlistEntries.get_children())
+    qualities = []
 
+    root.after(1, check_result_queue)
+    threading.Thread(target=load, args=(link,), daemon=True).start()
+
+def load(link):
+    global qualities, isPlaylist
     try:
-        with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
+        with yt_dlp.YoutubeDL({"quiet": True, 'extract_flat': False}) as ydl:
             info = ydl.extract_info(link, download=False)
-            title, author, lenght = info["title"] or "unknown", info["uploader"] or "unknown", info["duration"] or "unknown"
-            update_info(title, author, lenght)
 
-            for fmt in info["formats"]:
-                size = fmt.get("filesize_approx") or fmt.get("filesize")
-                if size is not None:
-                    size = f"{size / 1024 / 1024:.1f} MB"
-                else:
-                    size = "unknown size"
+            isPlaylist = 'entries' in info
+            if isPlaylist:
+                result_queue.put(("start_loading", "playlist"))
+                totalDur = 0
+                for video in info['entries']:
+                    result_queue.put(("playlist_status", f"{info['entries'].index(video)+1}/{len(info['entries'])}"))
+                    title, lenght = video['title'] or "unknown", video['duration'] or 0
+                    bestFormat = video['formats'][-1]
+                    bestQuality = bestFormat['format'].split(" - ")[1] or "unknown"
+                    videoId = video.get("id", None)
+                    totalDur += lenght
 
-                txt = f"{fmt.get("format")} | {fmt.get("ext")} | {size}"
-                qualities.insert(0, txt)
+                    result_queue.put(("insert_playlist_vid", ("✓", format_duration(lenght), title, bestQuality, " ⋮ ", True, videoId)))
 
-        update_progress_label("Load successful!")
-        unblock_UI()
+                qualities = ["Best quality avaiable", "Up to 4K", "Up to 1440p", "Up to 1080p", "Up to 720p", "Up to 480p", "Up to 360p", "Up to 240p", "Up to 144p"]
+                update_info(info['title'], info['uploader'], totalDur)
+            else:
+                result_queue.put(("start_loading", "video"))
+                title, author, lenght = info["title"] or "unknown", info["uploader"] or "unknown", info["duration"] or 0
+                update_info(title, author, lenght)
+
+                for fmt in info["formats"]:
+                    size = fmt.get("filesize_approx") or fmt.get("filesize")
+                    if size is not None:
+                        size = format_bytes(size)
+                    else:
+                        size = "unknown size"
+
+                    txt = f"{fmt.get("format")} | {size}"
+                    qualities.insert(0, txt)
+
+        result_queue.put(("exit", 0))
+    except DownloadError as e:
+        result_queue.put(("load_err", e))
     except Exception as e:
-        update_progress_label("Load failed!")
-        messagebox.showerror("Load failed", f"An error happened while loading the video.\n{e}")
+        result_queue.put(("err", e))
+        print(e)
+
+def check_result_queue():
+    try:
+        status, data = result_queue.get_nowait()
+    except queue.Empty:
+        root.after(100, check_result_queue)
+        return
+
+    if status == "exit":
+        update_progress_label("\nLoad successful!")
+        loadBtn.config(state="active", cursor="hand2")
+        unblock_UI()
+        return
+    elif status == "err":
+        update_progress_label("\nLoad failed!")
+        messagebox.showerror("Load failed", f"An error happened while loading the video.\n\n{data}")
+        loadBtn.config(state="active", cursor="hand2")
+        return
+    elif status == "load_err":
+        if "Private video" in str(data):
+            update_progress_label("\nLoad failed!")
+            messagebox.showerror("Load failed", "The video is private and cannot be downloaded.")
+        elif "Video unavailable" in str(data):
+            update_progress_label("\nLoad failed!")
+            messagebox.showerror("Load failed", "The video is unavailable and cannot be downloaded.")
+        else:
+            update_progress_label("\nLoad failed!")
+            messagebox.showerror("Load failed", f"The video cannot be downloaded.\n\n{data}")
+        loadBtn.config(state="active", cursor="hand2")
+        return
+
+    if status == "start_loading":
+        if data == "playlist":
+            update_progress_label("\nLoading playlist..")
+        else:
+            update_progress_label("\nLoading video..")
+    elif status == "playlist_status":
+        update_progress_label(f"\nLoading playlist.. ({data})")
+    elif status == "insert_playlist_vid":
+        playlistEntries.insert('', 'end', values=(data[0], data[1], data[2], data[3], data[4], data[5], data[6]))
+
+    root.after(100, check_result_queue)
 
 def progress_hook(d):
     if d['status'] == 'downloading':
-        percent = d.get('downloaded_bytes', 0) / d.get('total_bytes', d.get('total_bytes_estimate', 1)) * 100
+        percent = round(d.get('downloaded_bytes', 0) / d.get('total_bytes', d.get('total_bytes_estimate', 1)) * 100)
+        downloaded, total, eta = format_bytes(d.get("downloaded_bytes", "N/A")), format_bytes(d.get("total_bytes") or d.get('total_bytes_estimate', 'N/A')), format_eta(d.get('eta', "N/A"))
 
-        root.after(0, lambda p=percent: update_progress(p))
+        root.after(0, lambda p=percent, i=[downloaded, total, eta]: update_progress(p, i))
 
-def update_progress(percent):
+def update_progress(percent, info=None):
     progress['value'] = percent
-    update_progress_label(f"Downloading video ({percent}%)") if percent > 0 else None
+    update_progress_label(f"Downloading video ({percent}%)\n{info[0]}/{info[1]} | ETA: {info[2]}") if percent > 0 else None
+
+def format_eta(eta):
+    try:
+        int(eta)
+        return f"{floor(eta/60)} minutes" if eta >= 60 else f"{floor(eta)}s"
+    except:
+        return eta
 
 def format_duration(time):
     try:
         time = int(time)
-        minutes, seconds = floor(time / 60), time - floor(time/60) * 60
-        return f"{minutes}:{seconds}"
+        hours, minutes, seconds = f"{(time // 3600):02}:" if time >= 3600 else "", (time % 3600) // 60, time % 60
+        return f"{hours}{minutes:02}:{seconds:02}"
     except:
         return time
+
+def format_bytes(b):
+    return f"{b / 1024 / 1024:.0f} MB" #je vtipné že v realitě je to MiB a ne MB :D
 
 def update_info(title, author, duration):
     global infoBoard
@@ -108,11 +233,11 @@ def update_download_folder(input):
 def update_progress_label(txt):
     progressLabel.config(text=f"Status: {txt}")
 
-def unblock_UI():
+def unblock_UI(resetQualities = True):
     downloadBtn.config(state="active", cursor="hand2")
     qualitySelection.config(state="active", cursor="hand2", values=qualities)
     qualitySelection.update()
-    qualitySelection.current(0)
+    qualitySelection.current(0) if resetQualities else None
     downloadBtn.update()
 
 def block_UI(*args, resetQualities = True):
@@ -124,13 +249,45 @@ def block_UI(*args, resetQualities = True):
     qualitySelection.update()
     downloadBtn.update()
 
+def create_Menu(event):
+    item = playlistEntries.identify_row(event.y)
+
+    if not item:
+        return
+
+    if playlistEntries.identify_column(event.x) != "#5":
+        return
+
+    value = tk.BooleanVar(value=playlistEntries.set(item, "download") == "True")
+    menu = tk.Menu(root, tearoff=0)
+
+    def changeValue(val):
+        playlistEntries.set(item, "download", str(val.get()))
+        playlistEntries.set(item, "status", "✕" if playlistEntries.item(item, "values")[5] == "False" else "✓")
+
+    menu.add_checkbutton(label="Download", variable=value, command=lambda: changeValue(value))
+    menu.add_separator()
+    menu.add_command(label="Copy video link", command=lambda: root.clipboard_append(f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"))
+    menu.add_command(label="Open video in browser", command=lambda: os.system(f"start https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"))
+
+    menu.post(event.x_root, event.y_root)
+
+def on_closing():
+    if downloading:
+        if not messagebox.askyesno("Download in progress", "A download is in progress. Are you sure you want to exit?"):
+            return
+    root.destroy()
+
 root.title("Youtube Download")
-root.geometry("550x250")
+root.geometry("550x475")
+root.resizable(False, False)
 settings = {
     'progress_hooks': [progress_hook],
     'format': None,
     'write_thumbnail': True,
-    'outtmpl': None,}
+    'outtmpl': None,
+    "merge_output_format": "mp4",}
+root.protocol("WM_DELETE_WINDOW", on_closing)
 
 link_label = ttk.Label(root, text="Enter the link of\nthe video you want to download")
 link_label.place(x=15, y=10)
@@ -144,7 +301,7 @@ downloadFolder_label.place(x=15, y=95)
 downloadFolder_btn = ttk.Button(root, text="Change folder", command=lambda: update_download_folder(filedialog.askdirectory()))
 downloadFolder_btn.place(x=15, y=130)
 
-loadBtn = ttk.Button(root, text="Load", command=lambda: threading.Thread(target=load, args=(link.get(),), daemon=True).start(), cursor="hand2")
+loadBtn = ttk.Button(root, text="Load", command=lambda: start_load_thread(link.get()), cursor="hand2")
 loadBtn.place(x=15, y=210)
 
 downloadBtn = ttk.Button(root, text="Download!", command=lambda: threading.Thread(
@@ -163,12 +320,33 @@ qualitySelection = ttk.Combobox(root, width=48, values=qualities)
 qualitySelection.place(x=225, y=120)
 
 progressLabel = ttk.Label(root, text="", font=("Arial", 10))
-progressLabel.place(x=225, y=190)
+progressLabel.place(x=225, y=170)
 progress = ttk.Progressbar(root, length=310, maximum=100, mode="determinate")
 progress.place(x=225, y=210)
 
+playlistLabel = ttk.Label(root, text="Videos in playlist:")
+playlistLabel.place(x=15, y=245)
+playlistEntries = ttk.Treeview(
+    root,
+    columns=("status", "lenght", "title", "bestQuality", "more", "download", "id"),
+    displaycolumns=("status", "lenght", "title", "bestQuality", "more"),
+    show="headings",
+)
+playlistEntries.column("#0")
+playlistEntries.column("lenght", width=60, minwidth=30, anchor="center")
+playlistEntries.column("title", width=258, minwidth=129, anchor="w")
+playlistEntries.column("bestQuality", width=120, minwidth=60, anchor="center")
+playlistEntries.column("more", width=50, minwidth=50, anchor="center")
+playlistEntries.column("status", width=30, minwidth=30, anchor="center")
+playlistEntries.heading("lenght", text="Length")
+playlistEntries.heading("title", text="Title")
+playlistEntries.heading("bestQuality", text="Best Quality")
+playlistEntries.heading("more", text="More")
+playlistEntries.place(x=15, y=265)
+playlistEntries.bind("<ButtonRelease-1>", lambda event: create_Menu(event))
+
 update_info("--", "--", "--")
-update_progress_label("None")
+update_progress_label("\nNone")
 block_UI()
 
 root.mainloop()
