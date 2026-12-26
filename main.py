@@ -278,8 +278,9 @@ def on_closing():
             return
     root.destroy()
 
+#region UI
 root.title("Youtube Download")
-root.geometry("550x475")
+root.geometry("550x455")
 root.resizable(False, False)
 settings = {
     'progress_hooks': [progress_hook],
@@ -297,17 +298,17 @@ link = ttk.Entry(root, width=28, textvariable=link_var)
 link.place(x=15, y=45)
 
 downloadFolder_label = ttk.Label(root, text=f"Download folder:\n{settings.get('outtmpl')}")
-downloadFolder_label.place(x=15, y=95)
+downloadFolder_label.place(x=15, y=80)
 downloadFolder_btn = ttk.Button(root, text="Change folder", command=lambda: update_download_folder(filedialog.askdirectory()))
-downloadFolder_btn.place(x=15, y=130)
+downloadFolder_btn.place(x=15, y=115)
 
 loadBtn = ttk.Button(root, text="Load", command=lambda: start_load_thread(link.get()), cursor="hand2")
-loadBtn.place(x=15, y=210)
+loadBtn.place(x=15, y=190)
 
 downloadBtn = ttk.Button(root, text="Download!", command=lambda: threading.Thread(
     target=download, args=(link.get(),), daemon=True
 ).start(), cursor="no")
-downloadBtn.place(x=105, y=210)
+downloadBtn.place(x=105, y=190)
 
 infoLabel = ttk.Label(root, text="Loaded information", font=("Arial", 10, "bold"))
 infoLabel.place(x=225, y=10)
@@ -320,12 +321,12 @@ qualitySelection = ttk.Combobox(root, width=48, values=qualities)
 qualitySelection.place(x=225, y=120)
 
 progressLabel = ttk.Label(root, text="", font=("Arial", 10))
-progressLabel.place(x=225, y=170)
+progressLabel.place(x=225, y=150)
 progress = ttk.Progressbar(root, length=310, maximum=100, mode="determinate")
-progress.place(x=225, y=210)
+progress.place(x=225, y=190)
 
 playlistLabel = ttk.Label(root, text="Videos in playlist:")
-playlistLabel.place(x=15, y=245)
+playlistLabel.place(x=15, y=225)
 playlistEntries = ttk.Treeview(
     root,
     columns=("status", "lenght", "title", "bestQuality", "more", "download", "id"),
@@ -342,7 +343,7 @@ playlistEntries.heading("lenght", text="Length")
 playlistEntries.heading("title", text="Title")
 playlistEntries.heading("bestQuality", text="Best Quality")
 playlistEntries.heading("more", text="More")
-playlistEntries.place(x=15, y=265)
+playlistEntries.place(x=15, y=245)
 playlistEntries.bind("<ButtonRelease-1>", lambda event: create_Menu(event))
 
 update_info("--", "--", "--")
