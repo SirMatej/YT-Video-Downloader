@@ -1,6 +1,7 @@
 DEBUG_LINKS = {"vid": "https://youtu.be/pXSVNgRAodU?si=KKFK_pPgTcofn6hY",
                "playlist": "https://youtube.com/playlist?list=PLBRObSmbZluRbg6t8dOrwjpddpOxxrMyG&si=jQYH-1zFSR0qvnMo"}
 import os
+import sys
 import yt_dlp
 from yt_dlp.utils import DownloadError
 import tkinter as tk
@@ -249,6 +250,14 @@ def block_UI(*args, resetQualities = True):
     qualitySelection.update()
     downloadBtn.update()
 
+def resource_path(relative_path):
+    try:
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+
+    return os.path.join(base_path, relative_path)
+
 def create_Menu(event):
     item = playlistEntries.identify_row(event.y)
 
@@ -282,6 +291,11 @@ def on_closing():
 root.title("Youtube Download")
 root.geometry("550x455")
 root.resizable(False, False)
+try:
+    root.iconbitmap(resource_path("icon.ico"))
+except:
+    print("Icon not avaiable!")
+
 settings = {
     'progress_hooks': [progress_hook],
     'format': None,
