@@ -54,10 +54,12 @@ def download(link):
             print("ID:", selectedQuality[0])
             settings.update({'format': f"{selectedQuality[0]}+bestaudio/best"})
 
+        maxEntries = len(playlistEntries.get_children())
+        indexProgress.config(maximum=maxEntries)
+        update_index_progress_label(0, maxEntries)
         for item in playlistEntries.get_children():
+            num = playlistEntries.index(item)+1
             if playlistEntries.item(item, "values")[5] == "True":
-                num = playlistEntries.index(item)+1
-                update_progress_label(f"\nDownloading video {num}/{len(playlistEntries.get_children())}..") #NOTE: pak změním místo
                 link = f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"
 
                 with yt_dlp.YoutubeDL(settings) as ydl:
@@ -68,7 +70,8 @@ def download(link):
                             retry_download(link)
                         else:
                             continue
-
+            indexProgress.config(value=num)
+            update_index_progress_label(num, maxEntries)
         update_progress_label("\nDownload successful!")
     except Exception as e:
         update_progress_label("\nDownloading failed!")
@@ -233,6 +236,9 @@ def update_download_folder(input):
 def update_progress_label(txt):
     progressLabel.config(text=f"Status: {txt}")
 
+def update_index_progress_label(actual, total):
+    indexLabel.config(text=f"{actual}/{total} Downloaded")
+
 def unblock_UI(resetQualities = True):
     downloadBtn.config(state="active", cursor="hand2")
     qualitySelection.config(state="active", cursor="hand2", values=qualities)
@@ -337,8 +343,11 @@ progressLabel = ttk.Label(root, text="", font=("Arial", 10))
 progressLabel.place(x=15, y=380)
 progress = ttk.Progressbar(root, length=250, maximum=100, mode="determinate")
 progress.place(x=15, y=420)
+
 indexLabel = ttk.Label(root, text="0/0 Downloaded")
 indexLabel.place(x=285, y=400)
+#style = ttk.Style(root)
+#style.configure("Blue.Horizontal.TProgressbar", background="#4a90e2")
 indexProgress = ttk.Progressbar(root, length=250, maximum=100, mode="determinate")
 indexProgress.place(x=285, y=420)
 
