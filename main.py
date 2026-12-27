@@ -289,7 +289,7 @@ def on_closing():
 
 #region UI
 root.title("Youtube Download")
-root.geometry("550x455")
+root.geometry("550x495")
 root.resizable(False, False)
 try:
     root.iconbitmap(resource_path("icon.ico"))
@@ -317,12 +317,12 @@ downloadFolder_btn = ttk.Button(root, text="Change folder", command=lambda: upda
 downloadFolder_btn.place(x=15, y=115)
 
 loadBtn = ttk.Button(root, text="Load", command=lambda: start_load_thread(link.get()), cursor="hand2")
-loadBtn.place(x=15, y=190)
+loadBtn.place(x=15, y=455)
 
 downloadBtn = ttk.Button(root, text="Download!", command=lambda: threading.Thread(
     target=download, args=(link.get(),), daemon=True
 ).start(), cursor="no")
-downloadBtn.place(x=105, y=190)
+downloadBtn.place(x=105, y=455)
 
 infoLabel = ttk.Label(root, text="Loaded information", font=("Arial", 10, "bold"))
 infoLabel.place(x=225, y=10)
@@ -335,12 +335,16 @@ qualitySelection = ttk.Combobox(root, width=48, values=qualities)
 qualitySelection.place(x=225, y=120)
 
 progressLabel = ttk.Label(root, text="", font=("Arial", 10))
-progressLabel.place(x=225, y=150)
-progress = ttk.Progressbar(root, length=310, maximum=100, mode="determinate")
-progress.place(x=225, y=190)
+progressLabel.place(x=15, y=380)
+progress = ttk.Progressbar(root, length=250, maximum=100, mode="determinate")
+progress.place(x=15, y=420)
+indexLabel = ttk.Label(root, text="0/0 Downloaded")
+indexLabel.place(x=285, y=400)
+indexProgress = ttk.Progressbar(root, length=250, maximum=100, mode="determinate")
+indexProgress.place(x=285, y=420)
 
 playlistLabel = ttk.Label(root, text="Videos in playlist:")
-playlistLabel.place(x=15, y=225)
+playlistLabel.place(x=15, y=150)
 playlistEntries = ttk.Treeview(
     root,
     columns=("status", "lenght", "title", "bestQuality", "more", "download", "id"),
@@ -357,7 +361,7 @@ playlistEntries.heading("lenght", text="Length")
 playlistEntries.heading("title", text="Title")
 playlistEntries.heading("bestQuality", text="Best Quality")
 playlistEntries.heading("more", text="More")
-playlistEntries.place(x=15, y=245)
+playlistEntries.place(x=15, y=170)
 playlistEntries.bind("<ButtonRelease-1>", lambda event: create_Menu(event))
 
 update_info("--", "--", "--")
