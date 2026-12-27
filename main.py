@@ -1,5 +1,7 @@
 DEBUG_LINKS = {"vid": "https://youtu.be/pXSVNgRAodU?si=KKFK_pPgTcofn6hY",
                "playlist": "https://youtube.com/playlist?list=PLBRObSmbZluRbg6t8dOrwjpddpOxxrMyG&si=jQYH-1zFSR0qvnMo"}
+is_DEBUG = True
+
 import os
 import sys
 import yt_dlp
@@ -20,15 +22,22 @@ qualities = []
 maxLabelLenght = 30
 downloading = False
 
+def DEBUG():
+    playlistEntries.insert("", "end", values=("✓", format_duration(1234), "This is a test w/actual download link", "9999K", " ⋮ ", True, "pXSVNgRAodU"))
+    playlistEntries.insert("", "end", values=("✕", format_duration(1234), "This is a disabled test w/actual download link", "9999K", " ⋮ ", False, "pXSVNgRAodU"))
+    playlistEntries.insert("", "end", values=("!", format_duration(1234), "This is a warn test w/actual download link", "9999K", " ⋮ ", False, "pXSVNgRAodU"))
+
 def download(link):
     def retry_download(link):
         try:
             with yt_dlp.YoutubeDL(settings) as ydl:
                 ydl.download([link])
         except Exception as e:
-            if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it."):
+            if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it.\n\n{e}"):
                 retry_download(link)
             else:
+                playlistEntries.set(item, "download", "False")
+                playlistEntries.set(item, "status", "!")
                 return
     try:
         global downloading
@@ -66,9 +75,11 @@ def download(link):
                     try:
                         ydl.download([link])
                     except Exception as e:
-                        if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it."):
+                        if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it.\n\n{e}"):
                             retry_download(link)
                         else:
+                            playlistEntries.set(item, "download", "False")
+                            playlistEntries.set(item, "status", "!")
                             continue
             indexProgress.config(value=num)
             update_index_progress_label(num, maxEntries)
@@ -99,7 +110,7 @@ def start_load_thread(link):
     root.after(1, check_result_queue)
     threading.Thread(target=load, args=(link,), daemon=True).start()
 
-def load(link): #TODO: Udělal bych aby se i jedno video dalo do treeview
+def load(link):
     global qualities, isPlaylist
     try:
         with yt_dlp.YoutubeDL({"quiet": True, 'extract_flat': False}) as ydl:
@@ -165,10 +176,10 @@ def check_result_queue():
     elif status == "load_err":
         if "Private video" in str(data):
             update_progress_label("\nLoad failed!")
-            messagebox.showerror("Load failed", "The video is private and cannot be downloaded.")
+            messagebox.showerror("Load failed", f"The video is private and cannot be downloaded.\n\n{data}")
         elif "Video unavailable" in str(data):
             update_progress_label("\nLoad failed!")
-            messagebox.showerror("Load failed", "The video is unavailable and cannot be downloaded.")
+            messagebox.showerror("Load failed", f"The video is unavailable and cannot be downloaded.\n\n{data}")
         else:
             update_progress_label("\nLoad failed!")
             messagebox.showerror("Load failed", f"The video cannot be downloaded.\n\n{data}")
@@ -279,7 +290,7 @@ def create_Menu(event):
         playlistEntries.set(item, "download", str(val.get()))
         playlistEntries.set(item, "status", "✕" if playlistEntries.item(item, "values")[5] == "False" else "✓")
 
-    menu.add_checkbutton(label="Download", variable=value, command=lambda: changeValue(value))
+    menu.add_checkbutton(label="Download" if playlistEntries.item(item, "values")[0] != "!" else "Download anyway", variable=value, command=lambda: changeValue(value))
     menu.add_separator()
     menu.add_command(label="Copy video link", command=lambda: root.clipboard_append(f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"))
     menu.add_command(label="Open video in browser", command=lambda: os.system(f"start https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"))
@@ -375,5 +386,7 @@ playlistEntries.bind("<ButtonRelease-1>", lambda event: create_Menu(event))
 update_info("--", "--", "--")
 update_progress_label("\nNone")
 block_UI()
+
+DEBUG() if is_DEBUG else None
 
 root.mainloop()
