@@ -24,14 +24,22 @@ downloading = False
 
 def DEBUG():
     playlistEntries.insert("", "end", values=("✓", format_duration(1234), "This is a test w/actual download link", "9999K", " ⋮ ", True, "pXSVNgRAodU"))
-    playlistEntries.insert("", "end", values=("✕", format_duration(1234), "This is a disabled test w/actual download link", "9999K", " ⋮ ", False, "pXSVNgRAodU"))
-    playlistEntries.insert("", "end", values=("!", format_duration(1234), "This is a warn test w/actual download link", "9999K", " ⋮ ", False, "pXSVNgRAodU"))
+    playlistEntries.insert("", "end", values=("✕", format_duration(1234), "This is a disabled test w/actual download link", "9999K", " ⋮ ", False, "pXSVNgRAodU"), tags=("disabled",))
+    playlistEntries.insert("", "end", values=("!", format_duration(1234), "This is a warn test w/actual download link", "9999K", " ⋮ ", False, "pXSVNgRAodU"), tags=("disabled",))
+
+    debugmenu = tk.Menu(root, tearoff=0)
+    debugmenu.add_command(label="Copy debug video link", command=lambda: root.clipboard_append(f"{DEBUG_LINKS['vid']}"))
+    debugmenu.add_command(label="Copy debug playlist link", command=lambda: root.clipboard_append(f"{DEBUG_LINKS['playlist']}"))
+    debugmenu.add_separator()
+    debugmenu.add_command(label="Hide debug menu", command=lambda: root.config(menu=""))
+    root.config(menu=debugmenu)
 
 def download(link):
     def retry_download(link):
         try:
             with yt_dlp.YoutubeDL(settings) as ydl:
                 ydl.download([link])
+                playlistEntries.delete(item)
         except Exception as e:
             if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it.\n\n{e}"):
                 retry_download(link)
@@ -55,12 +63,10 @@ def download(link):
             selectedQuality = qualitySelection.get()
             pattern = re.compile("|".join(map(re.escape, sorted(qualityTranslation.keys(), key=len, reverse=True))))
             selectedQuality = pattern.sub(lambda m: qualityTranslation[m.group(0)], selectedQuality)
-            print("ID:", selectedQuality)
             settings.update({'format': f"{selectedQuality}+bestaudio/best"})
         else:
             selectedQuality = qualitySelection.get()
             selectedQuality = selectedQuality.split(" - ")
-            print("ID:", selectedQuality[0])
             settings.update({'format': f"{selectedQuality[0]}+bestaudio/best"})
 
         maxEntries = len(playlistEntries.get_children())
@@ -74,6 +80,7 @@ def download(link):
                 with yt_dlp.YoutubeDL(settings) as ydl:
                     try:
                         ydl.download([link])
+                        playlistEntries.delete(item) #NOTE: V budoucnu dám možnost na změnění co se stane s videem v treeview po stažení
                     except Exception as e:
                         if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it.\n\n{e}"):
                             retry_download(link)
@@ -147,7 +154,10 @@ def load(link):
                     txt = f"{fmt.get("format")} | {size}"
                     qualities.insert(0, txt)
 
-                result_queue.put(("insert_playlist_vid", ("✓", format_duration(lenght), title, qualities[0], " ⋮ ", True, info.get("id", None))))
+                if len(qualities) == 0:
+                    result_queue.put(("err", "No quality available for this video!"))
+                else:
+                    result_queue.put(("insert_playlist_vid", ("✓", format_duration(lenght), title, qualities[0], " ⋮ ", True, info.get("id", None))))
 
         result_queue.put(("exit", 0))
     except DownloadError as e:
@@ -225,6 +235,10 @@ def format_duration(time):
         return time
 
 def format_bytes(b):
+    try:
+        b = int(b)
+    except:
+        return b
     return f"{b / 1024 / 1024:.0f} MB" #je vtipné že v realitě je to MiB a ne MB :D
 
 def update_info(title, author, duration):
@@ -274,13 +288,14 @@ def resource_path(relative_path):
 
     return os.path.join(base_path, relative_path)
 
-def create_Menu(event):
+def create_Menu(event, rightClick=False):
+    selected = playlistEntries.selection()
     item = playlistEntries.identify_row(event.y)
+    print(selected, rightClick)
 
     if not item:
         return
-
-    if playlistEntries.identify_column(event.x) != "#5":
+    if playlistEntries.identify_column(event.x) != "#5" and not rightClick:
         return
 
     value = tk.BooleanVar(value=playlistEntries.set(item, "download") == "True")
@@ -289,11 +304,30 @@ def create_Menu(event):
     def changeValue(val):
         playlistEntries.set(item, "download", str(val.get()))
         playlistEntries.set(item, "status", "✕" if playlistEntries.item(item, "values")[5] == "False" else "✓")
+        playlistEntries.item(item, tags=("disabled",) if playlistEntries.item(item, "values")[5] == "False" else ())
+        playlistEntries.selection_remove(item)
 
-    menu.add_checkbutton(label="Download" if playlistEntries.item(item, "values")[0] != "!" else "Download anyway", variable=value, command=lambda: changeValue(value))
-    menu.add_separator()
-    menu.add_command(label="Copy video link", command=lambda: root.clipboard_append(f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"))
-    menu.add_command(label="Open video in browser", command=lambda: os.system(f"start https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"))
+    def changeValueMulti(val):
+        for i in selected:
+            playlistEntries.set(i, "download", str(val.get()))
+            playlistEntries.set(i, "status", "✕" if playlistEntries.item(i, "values")[5] == "False" else "✓")
+            playlistEntries.item(i, tags=("disabled",) if playlistEntries.item(i, "values")[5] == "False" else ())
+
+    maxLabelLenght = 25
+    name = playlistEntries.item(item, "values")[2] if len(playlistEntries.item(item, "values")[2]) <= maxLabelLenght else playlistEntries.item(item, "values")[2][:maxLabelLenght - 3] + "..."
+    if len(selected) == 1:
+        playlistEntries.selection_set(item)
+        menu.add_checkbutton(label=f"Download '{name}'" if playlistEntries.item(item, "values")[0] != "!" else f"Download '{name}' anyway", variable=value, command=lambda: changeValue(value))
+        menu.add_separator()
+        menu.add_command(label="Copy video link", command=lambda: root.clipboard_append(f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"))
+        menu.add_command(label="Open video in browser", command=lambda: os.system(f"start https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"))
+    elif len(selected) > 1:
+        menu.add_command(label=f"Include all ({len(selected)}) selected videos in download", command=lambda: changeValueMulti(tk.BooleanVar(value=True)))
+        menu.add_command(label=f"Exclude all ({len(selected)}) selected videos from download", command=lambda: changeValueMulti(tk.BooleanVar(value=False)))
+        menu.add_separator()
+        menu.add_command(label="Open all selected videos in browser", command=lambda: [os.system(f"start https://www.youtube.com/watch?v={playlistEntries.item(i, 'values')[6]}") for i in selected])
+    else:
+        pass
 
     menu.post(event.x_root, event.y_root)
 
@@ -382,6 +416,9 @@ playlistEntries.heading("bestQuality", text="Best Quality")
 playlistEntries.heading("more", text="More")
 playlistEntries.place(x=15, y=170)
 playlistEntries.bind("<ButtonRelease-1>", lambda event: create_Menu(event))
+playlistEntries.bind("<Button-3>", lambda event: create_Menu(event, True))
+playlistEntries.bind("<Control-a>", lambda event: playlistEntries.selection_set(playlistEntries.get_children()))
+playlistEntries.tag_configure("disabled", foreground="gray")
 
 update_info("--", "--", "--")
 update_progress_label("\nNone")
