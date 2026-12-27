@@ -48,29 +48,26 @@ def download(link):
             selectedQuality = pattern.sub(lambda m: qualityTranslation[m.group(0)], selectedQuality)
             print("ID:", selectedQuality)
             settings.update({'format': f"{selectedQuality}+bestaudio/best"})
-
-            for item in playlistEntries.get_children():
-                if playlistEntries.item(item, "values")[5] == "True":
-                    num = playlistEntries.index(item)+1
-                    update_progress_label(f"\nDownloading video {num}/{len(playlistEntries.get_children())}..") #NOTE: pak změním místo
-                    link = f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"
-
-                    with yt_dlp.YoutubeDL(settings) as ydl:
-                        try:
-                            ydl.download([link])
-                        except Exception as e:
-                            if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it."):
-                                retry_download(link)
-                            else:
-                                continue
         else:
             selectedQuality = qualitySelection.get()
             selectedQuality = selectedQuality.split(" - ")
             print("ID:", selectedQuality[0])
             settings.update({'format': f"{selectedQuality[0]}+bestaudio/best"})
-            
-            with yt_dlp.YoutubeDL(settings) as ydl:
-                ydl.download([link])
+
+        for item in playlistEntries.get_children():
+            if playlistEntries.item(item, "values")[5] == "True":
+                num = playlistEntries.index(item)+1
+                update_progress_label(f"\nDownloading video {num}/{len(playlistEntries.get_children())}..") #NOTE: pak změním místo
+                link = f"https://www.youtube.com/watch?v={playlistEntries.item(item, 'values')[6]}"
+
+                with yt_dlp.YoutubeDL(settings) as ydl:
+                    try:
+                        ydl.download([link])
+                    except Exception as e:
+                        if messagebox.askretrycancel("Video download failed", f"An error appeared while downloading video '{playlistEntries.item(item, "values")[2]}'. You can retry downloading it again, or skip it."):
+                            retry_download(link)
+                        else:
+                            continue
 
         update_progress_label("\nDownload successful!")
     except Exception as e:
@@ -99,7 +96,7 @@ def start_load_thread(link):
     root.after(1, check_result_queue)
     threading.Thread(target=load, args=(link,), daemon=True).start()
 
-def load(link):
+def load(link): #TODO: Udělal bych aby se i jedno video dalo do treeview
     global qualities, isPlaylist
     try:
         with yt_dlp.YoutubeDL({"quiet": True, 'extract_flat': False}) as ydl:
@@ -135,6 +132,8 @@ def load(link):
 
                     txt = f"{fmt.get("format")} | {size}"
                     qualities.insert(0, txt)
+
+                result_queue.put(("insert_playlist_vid", ("✓", format_duration(lenght), title, qualities[0], " ⋮ ", True, info.get("id", None))))
 
         result_queue.put(("exit", 0))
     except DownloadError as e:
@@ -343,7 +342,7 @@ indexLabel.place(x=285, y=400)
 indexProgress = ttk.Progressbar(root, length=250, maximum=100, mode="determinate")
 indexProgress.place(x=285, y=420)
 
-playlistLabel = ttk.Label(root, text="Videos in playlist:")
+playlistLabel = ttk.Label(root, text="Videos to download:")
 playlistLabel.place(x=15, y=150)
 playlistEntries = ttk.Treeview(
     root,
